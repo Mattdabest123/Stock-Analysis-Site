@@ -100,8 +100,14 @@ def report(tag, value, start, end, filed):
             "period_end": day(end), "filed_date": day(filed), "filing_id": f"{filed}-{tag}"}
 
 
+MILLION = 1e6
+
+
 def company_reports():
-    """A made-up company that has reported its 2023 year and nine months of 2024."""
+    """A made-up company that has reported its 2023 year and nine months of 2024.
+
+    The numbers below are in millions.
+    """
     rows = []
     for tag, y2022, n2022, y2023, n2023, n2024 in [
         ("Revenues", 800, 600, 1000, 700, 900),
@@ -120,7 +126,7 @@ def company_reports():
              report("LongTermDebtCurrent", 50, None, "2024-09-30", "2024-11-01"),
              report("WeightedAverageNumberOfDilutedSharesOutstanding", 24,
                     "2024-07-01", "2024-09-30", "2024-11-01")]
-    return rows
+    return [{**row, "value": row["value"] * MILLION} for row in rows]
 
 
 def ratios(engine, rows, as_of=date(2024, 12, 31), prices=None):
@@ -140,7 +146,7 @@ def test_ratios_by_hand(engine):
     assert result["profit_margin"].value == pytest.approx(0.10)
     assert result["return_on_equity"].value == pytest.approx(0.20)
     assert result["debt_equity"].value == pytest.approx(0.50)
-    assert result["free_cash_flow"].value == pytest.approx((200 + 180 - 150) - (50 + 45 - 40))
+    assert result["free_cash_flow"].value == pytest.approx(((200 + 180 - 150) - (50 + 45 - 40)) * MILLION)
     assert result["price_sales"].filed == date(2024, 11, 1)
 
 
@@ -154,7 +160,7 @@ def test_a_report_is_invisible_until_the_day_after_filing(engine):
 
 def test_corrected_number_counts_only_once_filed(engine):
     rows = company_reports() + [
-        report("Revenues", 1100, "2024-01-01", "2024-09-30", "2024-12-10")]
+        report("Revenues", 1100 * MILLION, "2024-01-01", "2024-09-30", "2024-12-10")]
     assert ratios(engine, rows, date(2024, 12, 9))["price_sales"].value == pytest.approx(2)
     assert ratios(engine, rows, date(2024, 12, 31))["price_sales"].value == pytest.approx(2400 / 1400)
 
@@ -175,6 +181,34 @@ def test_losses_and_negative_equity_are_missing(engine):
     assert result["price_earnings"].value is None and "lost money" in result["price_earnings"].note
     assert result["return_on_equity"].value is None and result["debt_equity"].value is None
     assert result["profit_margin"].value == pytest.approx(-0.10)
+
+
+SHARES = "WeightedAverageNumberOfDilutedSharesOutstanding"
+
+
+def test_share_count_in_millions_is_replaced_by_the_cover_page(engine):
+    rows = [{**r, "value": 24} if r["tag"] == SHARES else r for r in company_reports()]
+    assert ratios(engine, rows)["price_earnings"].value is None  # nothing to check it against
+    rows.append(report(edgar.COVER_SHARES, 24 * MILLION, None, "2024-10-20", "2024-11-01"))
+    assert ratios(engine, rows)["price_earnings"].value == pytest.approx(20)
+
+
+def test_net_income_under_two_names_is_one_series(engine):
+    other = edgar.NET_INCOME[1]
+    rows = [{**r, "tag": other} if r["tag"] == "NetIncomeLoss" and r["period_end"].year == 2023 else r
+            for r in company_reports()]
+    assert ratios(engine, rows)["profit_margin"].value == pytest.approx(0.10)
+
+
+def test_total_profit_is_a_marked_fallback(engine):
+    rows = [{**r, "tag": edgar.ALL_PROFIT} if r["tag"] == "NetIncomeLoss" else r for r in company_reports()]
+    margin = ratios(engine, rows)["profit_margin"]
+    assert margin.value == pytest.approx(0.10) and "other owners" in margin.note
+
+
+def test_company_missing_from_recent_sec_data_says_so(engine):
+    result = ratios(engine, company_reports(), as_of=date(2025, 12, 31))
+    assert all(m.value is None and "nothing newer than 2024-09-30" in m.note for m in result.values())
 
 
 def test_sec_reply_is_parsed():

@@ -1,5 +1,7 @@
 """Tests for the web server. No internet."""
 
+from datetime import date
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -26,6 +28,7 @@ def client(tmp_path, monkeypatch):
              "spread": [1] * 7, "weights": [0.1] * 7, "intercept": 0.0}
     monkeypatch.setattr(site, "engine", engine)
     monkeypatch.setattr(quant, "load_model", lambda: model)
+    monkeypatch.setattr(quant, "load_direction_model", lambda: {**model, "usual_rate": 0.6})
     monkeypatch.setattr(news, "get_next_earnings", lambda *a: None)
     monkeypatch.setattr(news, "get_headlines", lambda *a: [])
 
@@ -64,6 +67,28 @@ def test_chart_starts_at_zero(client):
     ("/api/stocks/AAPL/chart?months=7", 422), ("/", 200), ("/.env", 404), ("/../.env", 404)])
 def test_status_codes(client, address, status):
     assert client.get(address).status_code == status
+
+
+def test_direction_is_separate_from_the_verdict(client):
+    page = client.get("/api/stocks/AAPL/facts").json()
+    assert page["direction"]["usual"] == 0.6 and page["direction"]["direction"] in ("up", "unclear", "down")
+
+
+def test_debate_needs_our_header_and_a_complete_fact_sheet(client):
+    assert client.post("/api/stocks/AAPL/debate").status_code == 403
+    reply = client.post("/api/stocks/AAPL/debate", headers={"X-From-Site": "1"})
+    assert reply.status_code == 409 and "company reports" in reply.json()["detail"]
+    assert client.get("/api/stocks/AAPL/debate").json()["debate"] is None
+
+
+def test_finished_debate_replaces_quant_on_the_home_page(client):
+    with site.engine.begin() as connection:
+        connection.execute(db.fact_sheets.insert().values(id=1, ticker="AAPL", as_of=date(2024, 12, 31), facts={}))
+        connection.execute(db.debates.insert().values(
+            ticker="AAPL", as_of=date(2024, 12, 31), fact_sheet_id=1, facts=[], status="done",
+            probability=0.61, verdict="good", result={}))
+    stock = client.get("/api/stocks").json()["stocks"][0]
+    assert (stock["probability"], stock["verdict"], stock["from"]) == (0.61, "good", "debate")
 
 
 def test_leaderboard_starts_empty(client):

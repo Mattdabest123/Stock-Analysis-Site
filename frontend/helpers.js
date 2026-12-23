@@ -24,8 +24,8 @@ export function niceDate(iso, format = { month: "short", day: "numeric", year: "
   return new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", format);
 }
 
-export async function getJson(address) {
-  const reply = await fetch(address);
+export async function getJson(address, options) {
+  const reply = await fetch(address, options);
   if (!reply.ok) {
     const body = await reply.json().catch(() => ({}));
     throw new Error(typeof body.detail === "string" ? body.detail : "The server had a problem.");

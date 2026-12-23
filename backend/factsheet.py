@@ -123,7 +123,8 @@ def build_fact_sheet(engine, ticker: str) -> tuple[dict, list[str]]:
                       "source": headline["source"], "date": headline["date"], "untrusted": True})
     if not headlines:
         facts.append({"id": "F18", "group": "news", "key": "headline", "name": "Headlines",
-                      "value": None, "text": MISSING, "note": "no headlines found"})
+                      "value": None, "text": MISSING, "note": f"no headlines found from the {SETTINGS['facts']['news_days']} days "
+                                                   "before this price"})
 
     sheet = {"ticker": ticker, "as_of": as_of.isoformat(), "benchmark": benchmark,
              "price": round(float(stock["close"].iloc[-1]), 2),

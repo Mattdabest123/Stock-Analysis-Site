@@ -26,11 +26,23 @@ python -m backend.download --status    # show what is saved
 python -m backend.factsheet AAPL       # build one stock's fact sheet
 python -m backend.quant                # test and train the Quant model
 python -m uvicorn backend.app:app      # run the site at http://127.0.0.1:8000
+python -m backend.debate AAPL          # run a debate in the terminal. This costs money
 ```
 
 To use Tiingo, set `provider = "tiingo"` in `settings.toml`. Its free plan allows 50
 requests per hour, so the first full download takes two runs, an hour apart. The second
 run skips the stocks that are already done.
+
+## Debates
+
+A debate makes at least 14 AI calls and needs `ANTHROPIC_API_KEY` in `.env`. Restart the site
+after changing `.env`. Run the download first, so that prices and news are up to date.
+
+In `settings.toml` you can choose each bot's model and the daily spending limit. The limit is
+checked before every call, using the most that call could cost, and assumes the prices in
+`[ai.prices]` are right. Set a limit in the Anthropic Console too, as a second safety net.
+
+If you change any text in `backend/prompts.py`, also change `PROMPT_VERSION` there.
 
 ## Files
 
@@ -48,9 +60,13 @@ run skips the stocks that are already done.
 | `backend/fundamentals.py` | Turns those reports into ratios |
 | `backend/news.py` | Headlines and the next earnings date |
 | `backend/factsheet.py` | Puts every fact in one sheet with IDs |
-| `backend/quant.py` | The Quant model and its walk-forward test |
+| `backend/quant.py` | The Quant and up/down models, and their walk-forward tests |
+| `backend/ai.py` | Calls the AI models, counts costs, enforces the spending limit |
+| `backend/factcheck.py` | Checks the bots' claims against the facts |
+| `backend/prompts.py` | Everything the bots are told |
+| `backend/debate.py` | The three rounds, the judge and the final number |
 | `backend/app.py` | The web server |
-| `models/` | The trained Quant model and its test results |
+| `models/` | The trained models and their test results |
 | `frontend/` | The web pages |
 
 ## Known limits
@@ -61,7 +77,9 @@ run skips the stocks that are already done.
   its price drops but they lost nothing. Yahoo adjusts for most newer spin-offs, but not all.
   The checks only catch very large ones.
 - **Some ratios are "missing" on purpose:** for example price/earnings when a company lost money.
-  Banks often have no standard revenue, debt or capital spending numbers.
+  Banks often have no standard revenue, debt or capital spending numbers. The SEC's data feed
+  can also run months behind for some companies.
+- **Profit is as reported,** so one-off gains or losses can distort price/earnings and margins.
 - **Headlines** come from Yahoo. Many are only loosely about the stock, and heavily covered
   companies may only go back a few days.
 - **Yahoo data** (yfinance) is unofficial and for personal use only. Tiingo's free plan is also

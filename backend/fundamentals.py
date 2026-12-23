@@ -133,6 +133,35 @@ def total_debt(reports: pd.DataFrame, day: pd.Timestamp) -> float | None:
     return None
 
 
+def join_net_income(reports: pd.DataFrame) -> pd.DataFrame:
+    """Treat the net income names as one series, preferring the first name for each period."""
+    order = {tag: n for n, tag in enumerate(edgar.NET_INCOME)}
+    income = reports[reports["tag"].isin(order)]
+    income = (income.assign(order=income["tag"].map(order)).sort_values("order")
+              .drop_duplicates(["start", "end"]).drop(columns="order").assign(tag="NetIncome"))
+    return pd.concat([reports, income], ignore_index=True)
+
+
+def share_count(reports: pd.DataFrame, as_of: date) -> Number | None:
+    """Newest share count, checked against the number on the report's front page.
+
+    A few companies report the main count in millions by mistake, which would make the
+    price/earnings ratio a million times too small.
+    """
+    fresh = _fresh(reports, as_of)
+    rows = fresh[fresh["tag"].isin(edgar.SHARES) & (fresh["value"] > 0)]
+    diluted = None
+    if not rows.empty:
+        row = rows.sort_values(["end", "days"], ascending=[True, False]).iloc[-1]
+        diluted = Number(row["value"], row["end"], row["filed"])
+    cover = newest_snapshot(reports, [edgar.COVER_SHARES], as_of)
+    if diluted and cover:
+        return diluted if 0.5 < diluted.value / cover.value < 2 else cover
+    if diluted and diluted.value < 1_000_000:
+        return None  # impossibly few for a listed company, and nothing to check it against
+    return diluted or cover
+
+
 def split_factor(splits: pd.Series, after: pd.Timestamp) -> float | None:
     """How many of today's shares one share became after a report was filed.
 
@@ -152,17 +181,15 @@ def market_value(ticker, reports, prices: pd.DataFrame, as_of: date) -> tuple[fl
     """Share price x number of shares, plus a reason if it can't be worked out."""
     if ticker in SHARES_DO_NOT_MATCH_PRICE:
         return None, "reported share count is for a different share class"
-    fresh = _fresh(reports, as_of)
-    rows = fresh[fresh["tag"].isin(edgar.SHARES) & (fresh["value"] > 0)]
-    if rows.empty:
+    shares = share_count(reports, as_of)
+    if not shares:
         return None, "no recent share count"
-    row = rows.sort_values(["end", "days"], ascending=[True, False]).iloc[-1]
     # Stored prices are adjusted for every split up to today, so the count must be too.
-    factor = split_factor(prices["split"], row["filed"])
+    factor = split_factor(prices["split"], shares.filed)
     if factor is None:
         return None, "a spin-off or unusual split happened after the last report"
     price = prices.loc[prices.index <= pd.Timestamp(as_of), "close"].iloc[-1]
-    return float(price * row["value"] * factor), ""
+    return float(price * shares.value * factor), ""
 
 
 def compute_fundamentals(engine, ticker: str, prices: pd.DataFrame, as_of: date) -> dict[str, Metric]:
@@ -170,9 +197,16 @@ def compute_fundamentals(engine, ticker: str, prices: pd.DataFrame, as_of: date)
     reports = load_reports(engine, ticker, as_of)
     if reports.empty:
         return {name: Metric(note="no company reports available") for name in METRICS}
+    if _fresh(reports, as_of).empty:
+        newest = reports.loc[reports["tag"] != edgar.COVER_SHARES, "end"].max().date()
+        return {name: Metric(note=f"the SEC's data has nothing newer than {newest}") for name in METRICS}
+    reports = join_net_income(reports)
 
     revenue = newest_12_months(reports, edgar.REVENUE, as_of)
-    income = newest_12_months(reports, edgar.NET_INCOME, as_of)
+    income = newest_12_months(reports, ["NetIncome"], as_of)
+    all_profit = income is None
+    if all_profit:
+        income = newest_12_months(reports, [edgar.ALL_PROFIT], as_of)
     cash = newest_12_months(reports, edgar.OPERATING_CASH, as_of)
     equity = newest_snapshot(reports, edgar.EQUITY, as_of)
     value, value_problem = market_value(ticker, reports, prices, as_of)
@@ -180,6 +214,12 @@ def compute_fundamentals(engine, ticker: str, prices: pd.DataFrame, as_of: date)
     def metric(number: float, *sources: Number) -> Metric:
         return Metric(float(number), max(s.end for s in sources).date(),
                       max(s.filed for s in sources).date())
+
+    def with_profit(m: Metric) -> Metric:
+        m.note = "uses reported profit, which can include one-off gains or losses"
+        if all_profit:
+            m.note += " and other owners' share"
+        return m
 
     def missing(reason: str) -> Metric:
         return Metric(note=reason)
@@ -195,7 +235,7 @@ def compute_fundamentals(engine, ticker: str, prices: pd.DataFrame, as_of: date)
     elif income[1].value <= 0:
         out["price_earnings"] = missing("the company lost money, so the ratio has no meaning")
     else:
-        out["price_earnings"] = metric(value / income[1].value, income[1])
+        out["price_earnings"] = with_profit(metric(value / income[1].value, income[1]))
 
     if not revenue or revenue[1].value <= 0:
         for name in ["price_sales", "revenue_growth", "profit_margin"]:
@@ -207,7 +247,7 @@ def compute_fundamentals(engine, ticker: str, prices: pd.DataFrame, as_of: date)
         out["revenue_growth"] = (metric(sales.value / year_ago.value - 1, sales)
                                  if year_ago and year_ago.value > 0
                                  else missing("no matching revenue from a year earlier"))
-        out["profit_margin"] = (metric(income[1].value / sales.value, income[1], sales)
+        out["profit_margin"] = (with_profit(metric(income[1].value / sales.value, income[1], sales))
                                 if income and same_period(income[1], sales)
                                 else missing("no net income for the same period as revenue"))
 
@@ -217,7 +257,7 @@ def compute_fundamentals(engine, ticker: str, prices: pd.DataFrame, as_of: date)
         out["return_on_equity"] = out["debt_equity"] = missing(
             "equity is negative, so the ratio has no meaning")
     else:
-        out["return_on_equity"] = (metric(income[1].value / equity.value, income[1], equity)
+        out["return_on_equity"] = (with_profit(metric(income[1].value / equity.value, income[1], equity))
                                    if income and same_period(income[1], equity)
                                    else missing("no net income for the same period as equity"))
         debt = total_debt(reports, equity.end)

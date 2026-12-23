@@ -15,19 +15,32 @@ from backend.config import secret
 # Companies use different names (tags) for the same number. The first is preferred.
 REVENUE = ["Revenues", "RevenuesNetOfInterestExpense",
            "RevenueFromContractWithCustomerExcludingAssessedTax",
-           "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet"]
-NET_INCOME = ["NetIncomeLoss", "ProfitLoss"]
+           "RevenueFromContractWithCustomerIncludingAssessedTax",
+           "RegulatedAndUnregulatedOperatingRevenue", "SalesRevenueNet"]
+# Profit that belongs to the company's own shareholders. Some companies switch between
+# these two names, so fundamentals.py joins them.
+NET_INCOME = ["NetIncomeLoss", "NetIncomeLossAvailableToCommonStockholdersBasic"]
+# Can include profit that belongs to other owners of the company's subsidiaries, so it is
+# only used when the names above aren't reported.
+ALL_PROFIT = "ProfitLoss"
 EQUITY = ["StockholdersEquity",
           "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"]
 OPERATING_CASH = ["NetCashProvidedByUsedInOperatingActivities"]
 CAPITAL_SPENDING = ["PaymentsToAcquirePropertyPlantAndEquipment",
-                    "PaymentsToAcquireProductiveAssets"]
+                    "PaymentsToAcquireProductiveAssets",
+                    "PaymentsToAcquireOtherPropertyPlantAndEquipment",
+                    "PaymentsToAcquireOtherProductiveAssets"]
 SHARES = ["WeightedAverageNumberOfDilutedSharesOutstanding"]
+COVER_SHARES = "EntityCommonStockSharesOutstanding"  # printed on the front page of a report
 DEBT = ["LongTermDebtNoncurrent", "LongTermDebtCurrent", "DebtCurrent", "LongTermDebt",
         "LongTermDebtAndCapitalLeaseObligations",
         "LongTermDebtAndCapitalLeaseObligationsCurrent",
         "ShortTermBorrowings", "CommercialPaper"]
-ALL_TAGS = REVENUE + NET_INCOME + EQUITY + OPERATING_CASH + CAPITAL_SPENDING + SHARES + DEBT
+ALL_TAGS = REVENUE + NET_INCOME + [ALL_PROFIT] + EQUITY + OPERATING_CASH + CAPITAL_SPENDING + SHARES + DEBT + [COVER_SHARES]
+
+# When a company reorganises it can get a new SEC number. Its older reports stay under
+# the old one, so we read both.
+OLD_NUMBERS = {"XOM": [34088]}
 
 FORMS = {"10-K", "10-K/A", "10-Q", "10-Q/A"}
 
@@ -47,11 +60,11 @@ def _company_numbers() -> dict[str, int]:
 
 def parse_company_facts(data: dict) -> list[dict]:
     """Pick the numbers we need out of the SEC's very large reply."""
-    reported = data["facts"].get("us-gaap", {})
+    reported = {**data["facts"].get("us-gaap", {}), **data["facts"].get("dei", {})}
     rows = {}
     for tag in ALL_TAGS:
         units = reported.get(tag, {}).get("units", {})
-        for item in units.get("shares" if tag in SHARES else "USD", []):
+        for item in units.get("shares" if tag in [*SHARES, COVER_SHARES] else "USD", []):
             if item["form"] not in FORMS:
                 continue
             row = {"tag": tag, "value": float(item["val"]),
@@ -69,8 +82,9 @@ def update_fundamentals(engine, ticker: str) -> int:
     number = _company_numbers().get(ticker)
     if number is None:
         raise ValueError(f"the SEC has no company with ticker {ticker}")
-    data = _get(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{number:010d}.json")
-    rows = parse_company_facts(data)
+    rows = []
+    for n in [*OLD_NUMBERS.get(ticker, []), number]:
+        rows += parse_company_facts(_get(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{n:010d}.json"))
     if not rows:
         raise ValueError(f"the SEC has no usable numbers for {ticker}")
     table = db.fundamentals

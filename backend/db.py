@@ -64,10 +64,12 @@ debates = Table(
     Column("ticker", String(12), nullable=False, index=True),
     Column("as_of", Date, nullable=False),
     Column("fact_sheet_id", ForeignKey("fact_sheets.id"), nullable=False),
+    Column("facts", JSON, nullable=False),  # the fact sheet plus Quant's own facts
+    Column("status", String(10), nullable=False, default="running"),  # running, done or failed
+    Column("error", String(500)),
     Column("probability", Float),  # empty until the debate finishes
     Column("verdict", String(10)),
-    Column("judge", JSON),
-    Column("cost_usd", Float, nullable=False, default=0.0),
+    Column("result", JSON),  # weights, the judge's scores and so on
     Column("created_at", DateTime(timezone=True), nullable=False, default=now_utc),
 )
 
@@ -80,7 +82,18 @@ messages = Table(
     Column("model_name", String(80), nullable=False),
     Column("prompt_version", String(20), nullable=False),
     Column("content", JSON, nullable=False),
-    Column("cost_usd", Float, nullable=False, default=0.0),
+    Column("created_at", DateTime(timezone=True), nullable=False, default=now_utc),
+)
+
+# One row for every paid AI call, including ones whose answer we couldn't use.
+ai_calls = Table(
+    "ai_calls", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("debate_id", ForeignKey("debates.id"), index=True),
+    Column("model_name", String(80), nullable=False),
+    Column("input_tokens", Integer, nullable=False),
+    Column("output_tokens", Integer, nullable=False),
+    Column("cost_usd", Float, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False, default=now_utc),
 )
 

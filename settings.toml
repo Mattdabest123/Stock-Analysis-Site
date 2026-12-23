@@ -40,3 +40,41 @@ bad = 0.45
 [quant]
 first_test_year = 2014
 cost_per_trade = 0.001   # 0.1%, paid once to buy and once to sell
+
+[ai]
+# The most you can spend on AI in one day (New York time). Debates stop before passing it.
+daily_limit_usd = 5.00
+# A new debate only starts if at least this much of today's limit is left.
+needed_to_start_usd = 2.50
+# How hard the models think: low, medium, high, xhigh or max. More thinking costs more.
+effort = "medium"
+max_output_tokens = 16000
+
+# Which model each bot uses. Cheaper choices: "claude-sonnet-5-6" (about half the price)
+# or "claude-haiku-5-5" (cheapest).
+[ai.models]
+quant = "claude-opus-5-6"
+value = "claude-opus-5-6"
+news = "claude-opus-5-6"
+risk = "claude-opus-5-6"
+skeptic = "claude-opus-5-6"
+judge = "claude-opus-5-6"
+summary = "claude-opus-5-6"   # writes the short paragraph at the top
+
+# US dollars per million tokens: [input, output]. A model must be listed here to be used,
+# or its cost couldn't be counted. Prices: https://claude.com/pricing
+[ai.prices]
+"claude-opus-5-6" = [4.00, 20.00]
+"claude-sonnet-5-6" = [2.00, 10.00]
+"claude-haiku-5-5" = [0.10, 0.50]
+
+[debate]
+max_move = 0.10          # how far a bot may move its answer in round 3
+strong_disagreement = 0.20
+grades_for_weight = 50   # graded predictions needed before a track record counts
+max_price_age_days = 5   # refuse to debate with older prices than this
+
+[direction]
+# A separate forecast: will the price itself be higher in 63 trading days?
+up = 0.55
+down = 0.45

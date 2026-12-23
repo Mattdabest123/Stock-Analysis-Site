@@ -4,11 +4,15 @@ import os
 import tomllib
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
 
 load_dotenv(ROOT / ".env")
+# A line left blank in .env, such as "ANTHROPIC_API_KEY=", means "not set".
+for _name in dotenv_values(ROOT / ".env"):
+    if not os.environ.get(_name, "").strip():
+        os.environ.pop(_name, None)
 
 with open(ROOT / "settings.toml", "rb") as f:
     SETTINGS = tomllib.load(f)

@@ -1,0 +1,17 @@
+{
+  "accuracy": 0.5909,
+  "always_up_accuracy": 0.5921,
+  "auc": 0.4658,
+  "brier": 0.244,
+  "usual_rate_brier": 0.2421,
+  "up_share": 0.9753,
+  "down_share": 0.0002,
+  "up_rose_rate": 0.5883,
+  "not_up_rose_rate": 0.7469,
+  "accuracy_lowest": 0.582,
+  "accuracy_highest": 0.5971,
+  "stocks": 87,
+  "first_date": "2014-01-02",
+  "last_date": "2026-09-22",
+  "run_on": "2026-12-22"
+}

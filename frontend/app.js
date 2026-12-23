@@ -1,10 +1,12 @@
 // Shows the right page for the address after the #, such as #/stock/AAPL.
 
 import { drawChart } from "./chart.js";
+import { debatePanel } from "./debate.js";
 import { chance, el, getJson, niceDate, percent, toggleWatch, watchlist } from "./helpers.js";
 
 const main = document.querySelector("#main");
 const MARK = { good: "▲ Good", neutral: "● Neutral", bad: "▼ Bad" };
+const WAY = { up: "↗ Likely up", unclear: "→ Unclear", down: "↘ Likely down" };
 
 // --- pieces used on several pages ---
 
@@ -27,7 +29,8 @@ function stockRows(stocks, limits) {
       el("span", { class: "num price" }, `$${stock.price.toFixed(2)}`),
       scale(stock, limits),
       el("span", { class: "num" }, verdictLabel(stock.verdict),
-        el("br"), stock.probability == null ? "" : chance(stock.probability))))));
+        el("br"), stock.probability == null ? "" : chance(stock.probability),
+        el("br"), el("span", { class: "soft small" }, stock.from === "debate" ? "After debate" : "Quant only"))))));
 }
 
 const byProbability = (a, b) => (b.probability ?? -1) - (a.probability ?? -1);
@@ -62,7 +65,7 @@ async function homePage() {
     el("h1", {}, "Will it beat the S&P 500 over the next 3 months?"),
     el("p", {}, `Each score is the chance that a stock beats SPY, an S&P 500 fund, over 63 trading days.`,
       newest ? ` Prices are from the close on ${niceDate(newest)}.` : ""),
-    el("p", { class: "notice" }, "For now, scores come only from the Quant model, which did not beat simple guessing in testing. ",
+    el("p", { class: "notice" }, "Scores come from the Quant model until a stock has been debated. In testing, Quant did not beat simple guessing. ",
       el("a", { href: "#/leaderboard" }, "See its test results")),
     el("div", { class: "controls" }, search, buttons),
     el("p", { class: "soft small" }, `Dots show the chance from 0 to 100%. The shaded zone, ${Math.round(limits.bad * 100)}% to ${Math.round(limits.good * 100)}%, is neutral.`),
@@ -73,6 +76,7 @@ async function homePage() {
 // --- One stock ---
 
 function highlightFact(id) {
+  if (!document.querySelector(`#fact-${id}`)) return;
   document.querySelectorAll(".lit").forEach((node) => node.classList.remove("lit"));
   const row = document.querySelector(`#fact-${id}`);
   row.classList.add("lit");
@@ -96,24 +100,24 @@ function factRow(fact) {
 }
 
 function factSheet(sheet, failed) {
-  const titles = { price: "Price signals", company: "Company", risk: "Risk", news: "News" };
+  const titles = { price: "Price signals", company: "Company", risk: "Risk", news: "News", quant: "Quant model" };
   return el("div", { class: "panel" },
     el("h2", {}, "Fact sheet"),
     el("p", { class: "soft" }, "The only facts the bots may use. Every number is calculated by code."),
     failed.length ? el("p", { class: "notice" }, `Could not load: ${failed.join(", ").toLowerCase()}.`) : null,
-    Object.entries(titles).map(([group, title]) => [
+    Object.entries(titles).filter(([group]) => sheet.facts.some((f) => f.group === group)).map(([group, title]) => [
       el("h3", {}, title),
       el("dl", { class: "facts" }, sheet.facts.filter((f) => f.group === group).map(factRow))]));
 }
 
 function quantPanel(quant) {
   if (!quant) {
-    return el("div", { class: "panel" }, el("h2", {}, "Why this score"),
+    return el("div", { class: "panel" }, el("h2", {}, "Why Quant says this"),
       el("p", {}, "Quant has no score, because the model isn't trained yet or a price signal is missing."));
   }
   const pushes = [...quant.pushes].sort((a, b) => Math.abs(b.points) - Math.abs(a.points));
   return el("div", { class: "panel" },
-    el("h2", {}, "Why this score"),
+    el("h2", {}, "Why Quant says this"),
     el("p", { class: "soft" }, "How far each signal moved Quant's answer, in percentage points. Select a fact to find it in the sheet."),
     el("table", { class: "pushes" }, el("tbody", {}, pushes.map((push) => el("tr", {},
       el("td", {}, el("button", {
@@ -123,16 +127,14 @@ function quantPanel(quant) {
       el("td", { class: "num" }, `${push.points >= 0 ? "+" : "−"}${Math.abs(push.points).toFixed(1)}`))))));
 }
 
-function debatePanel(quant) {
-  const waiting = "Not built yet";
-  const bots = [
-    ["Quant", quant ? chance(quant.probability) : "No score"], ["Value", waiting], ["News", waiting],
-    ["Risk", waiting], ["Skeptic", waiting], ["Judge", waiting]];
-  return el("section", { class: "panel" },
-    el("h2", {}, "The debate"),
-    el("p", {}, "The AI bots aren't built yet. When they are, their arguments will appear here: first each bot's own answer, then their attacks on each other, then their final answers and the judge's scores."),
-    el("ul", { class: "bots" }, bots.map(([name, state]) =>
-      el("li", {}, el("b", {}, name), el("span", { class: "soft" }, state)))));
+function directionPanel(direction) {
+  if (!direction) return null;
+  return el("div", { class: "panel answer" },
+    el("h2", {}, "Will the price go up?"),
+    el("div", { class: "big" }, WAY[direction.direction]),
+    el("p", {}, `${chance(direction.probability)} chance that the price is higher in 63 trading days. For the stocks on this site, the usual figure is ${chance(direction.usual)}.`),
+    el("p", { class: "soft small" }, "In testing, this forecast was no better than always saying “up”. ",
+      el("a", { href: "#/leaderboard" }, "See the test")));
 }
 
 function chartPanel(ticker) {
@@ -171,10 +173,41 @@ function chartPanel(ticker) {
     box, table);
 }
 
+// The short version: one signal and one paragraph.
+function signalPanel(debate, limits) {
+  const { signal, probability, result } = debate;
+  return el("div", { class: "panel answer" },
+    el("div", { class: "signal-row" },
+      el("div", { class: `signal ${signal.buy ? "buy" : "dont"}` }, signal.buy ? "✓ Buy" : "✕ Don't buy"),
+      el("b", {}, signal.strength[0].toUpperCase() + signal.strength.slice(1))),
+    el("p", {}, `${chance(probability)} chance of beating the S&P 500 over the next 3 months. The site says buy at ${Math.round(limits.good * 100)}% or more.`),
+    el("p", {}, result.summary || result.judge.why || "No summary is available. The full debate is below."),
+    result.strong_disagreement ? el("p", { class: "notice" }, "The bots strongly disagree.") : null,
+    el("p", { class: "soft small" }, "This is a learning project's score, not financial advice. These signals have no track record yet."));
+}
+
+function verdictPanel(quant, debate, limits) {
+  const final = debate?.status === "done" ? debate : null;
+  const answer = quant;
+  const labels = [[0, "0%"], [limits.bad * 100], [limits.good * 100], [100, "100%"]];
+  if (final) return signalPanel(final, limits);
+  return el("div", { class: "panel answer" },
+    el("h2", {}, "Will it beat the S&P 500?"),
+    el("div", { class: "big" }, verdictLabel(answer?.verdict)),
+    el("p", {}, answer ? `${chance(answer.probability)} chance of beating SPY over the next 63 trading days, according to the Quant model alone.`
+      : "There is no score for this stock."),
+    answer ? [scale(answer, limits), el("div", { class: "scale-labels", "aria-hidden": "true" },
+      labels.map(([at, text]) => el("span", { style: `left: ${at}%` }, text ?? `${Math.round(at)}%`)))] : null,
+    el("p", { class: "soft small" }, "Run a debate below to get a buy or don't buy signal. In testing, Quant alone did not beat simple guessing."));
+}
+
 async function stockPage(ticker) {
-  const [{ limits }, { name, sheet, quant, failed }] = await Promise.all([
-    getJson("/api/stocks"), getJson(`/api/stocks/${encodeURIComponent(ticker)}/facts`)]);
+  const address = `/api/stocks/${encodeURIComponent(ticker)}`;
+  const { limits } = await getJson("/api/stocks");
+  const [{ name, sheet, quant, direction, failed }, state] = await Promise.all([
+    getJson(`${address}/facts`), getJson(`${address}/debate`)]);
   ticker = sheet.ticker;
+  if (state.debate?.as_of !== sheet.as_of) state.debate = null; // an older debate used older facts
   const watch = el("button", { type: "button", onclick: () => label(toggleWatch(ticker)) });
   const label = (on) => {
     watch.textContent = on ? "★ On watchlist" : "☆ Add to watchlist";
@@ -182,22 +215,24 @@ async function stockPage(ticker) {
   };
   label(watchlist().includes(ticker));
 
+  // The top panel and fact sheet change when a debate starts or finishes.
+  const verdictBox = el("div");
+  const factsBox = el("div");
+  function update(debate) {
+    verdictBox.replaceChildren(verdictPanel(quant, debate, limits));
+    factsBox.replaceChildren(factSheet({ ...sheet, facts: debate?.facts ?? sheet.facts }, failed));
+  }
+  update(state.debate);
+
   return [
     el("div", { class: "stock-top" },
       el("div", {}, el("h1", {}, `${name} `, el("span", { class: "soft" }, ticker)),
         el("p", { class: "soft" }, `$${sheet.price.toFixed(2)} at the close on ${niceDate(sheet.as_of)}`)),
       watch),
-    el("div", { class: "panel answer" },
-      el("div", { class: "big" }, verdictLabel(quant?.verdict)),
-      el("p", {}, quant ? `${chance(quant.probability)} chance of beating SPY over the next 63 trading days, according to the Quant model.`
-        : "There is no score for this stock."),
-      quant ? [scale(quant, limits), el("div", { class: "scale-labels", "aria-hidden": "true" },
-        [[0, "0%"], [limits.bad * 100, "45%"], [limits.good * 100, "55%"], [100, "100%"]].map(([at, text]) =>
-          el("span", { style: `left: ${at}%` }, at > 0 && at < 100 ? `${Math.round(at)}%` : text)))] : null,
-      el("p", { class: "soft small" }, "In testing, Quant did not beat simple guessing. Treat this as an exercise, not a forecast.")),
+    el("div", { class: "columns" }, verdictBox, directionPanel(direction)),
     chartPanel(ticker),
-    debatePanel(quant),
-    el("section", { class: "columns" }, quantPanel(quant), factSheet(sheet, failed)),
+    debatePanel(ticker, state, { limits, onCite: highlightFact, onChange: update }),
+    el("section", { class: "columns" }, quantPanel(quant), factsBox),
   ];
 }
 
@@ -219,7 +254,7 @@ async function watchlistPage() {
 // --- Leaderboard ---
 
 async function leaderboardPage() {
-  const { graded, needed, backtest: t } = await getJson("/api/leaderboard");
+  const { graded, needed, saved, backtest: t, direction_backtest: d } = await getJson("/api/leaderboard");
   const entries = [["quant", "Quant alone"], ["average", "Average of the bots before the debate"],
     ["verdict", "Final verdict after the debate"], ["usual", "Always guessing the more common outcome"],
     ["value", "Value bot"], ["news", "News bot"], ["risk", "Risk bot"]];
@@ -227,7 +262,7 @@ async function leaderboardPage() {
     el("h1", {}, "Leaderboard"),
     el("section", { class: "panel" },
       el("h2", {}, "Real predictions"),
-      el("p", {}, `Each prediction is graded 63 trading days after it is made. Scores appear once a bot has ${needed} graded predictions. Saving predictions starts in a later stage, so there are none yet.`),
+      el("p", {}, `Each prediction is graded 63 trading days after it is made. Scores appear once a bot has ${needed} graded predictions. ${saved ? `${saved} predictions are saved and waiting for their grade.` : "The first ones are saved when you run a debate."}`),
       el("div", { class: "table-wrap" }, el("table", { class: "plain" },
         el("thead", {}, el("tr", {}, el("th", {}, "Who"), el("th", { class: "num" }, "Graded"), el("th", {}, "Brier score and accuracy"))),
         el("tbody", {}, entries.map(([key, name]) => el("tr", {}, el("td", {}, name),
@@ -251,6 +286,19 @@ async function leaderboardPage() {
     el("div", { class: "table-wrap" }, el("table", { class: "plain" }, el("tbody", {}, rows.map(([name, value, note]) =>
       el("tr", {}, el("th", { scope: "row" }, name), el("td", {}, value), el("td", { class: "soft" }, note)))))),
     el("p", { class: "soft", style: "margin-top: 16px" }, "Real life would look worse. The list only has companies that are still around today, and a few huge winners such as GameStop and NVIDIA produced most of the “good” average.")));
+  if (!d) return page;
+  const better = d.brier < d.usual_rate_brier && d.accuracy > d.always_up_accuracy;
+  const directionRows = [
+    ["Accuracy", chance(d.accuracy), `Always saying “up” scored ${chance(d.always_up_accuracy)}`],
+    ["AUC", d.auc.toFixed(3), "0.500 is random, and lower is worse than random"],
+    ["Brier score", d.brier.toFixed(4), `Lower is better. Always giving the usual rate scored ${d.usual_rate_brier.toFixed(4)}`],
+    ["How often it said “likely up”", chance(d.up_share), "Most stocks rise over most 3-month periods"]];
+  page.push(el("section", { class: "panel" },
+    el("h2", {}, "Up or down forecast on past data"),
+    el("p", {}, el("b", {}, better ? "The forecast beat always saying “up”. " : "The forecast did not beat always saying “up”. "),
+      "It was tested the same way as Quant, on dates it had not seen."),
+    el("div", { class: "table-wrap" }, el("table", { class: "plain" }, el("tbody", {}, directionRows.map(([name, value, note]) =>
+      el("tr", {}, el("th", { scope: "row" }, name), el("td", {}, value), el("td", { class: "soft" }, note))))))));
   return page;
 }
 
@@ -263,7 +311,10 @@ async function howPage() {
     el("p", {}, "Every part of this site answers one question: what is the chance that this stock beats the S&P 500 (SPY) over the next 63 trading days, about 3 months?"),
     part("Code does the math", "AI models make arithmetic mistakes and invent numbers. So code calculates every number and puts it in a fact sheet, where each fact has an ID such as F07. Anything unavailable says “missing”. Nothing is guessed."),
     part("The Quant model", "Quant looks at seven price signals, such as how the stock did over the past year. It learned from past prices how much weight each signal deserves, and it turns them into a probability."),
-    part("The debate (not built yet)", "Four AI bots with different methods will each give an answer, attack each other's reasoning, and give a final answer. A fifth bot only looks for weak claims. A judge will score the arguments without knowing who made them.", "Code, not the judge, will combine the answers into the final number."),
+    part("The debate", "Four bots with different methods each answer alone. Then they criticise each other, and a fifth bot, the Skeptic, attacks everyone's weakest claim. Finally each bot replies and gives its last answer. It may move by at most 10 points, and only for a stated reason.",
+      "Code checks every claim. If a bot cites a fact that doesn't exist, or a number that isn't in the fact it cites, it gets one chance to fix it. After that the claim is removed.",
+      "A judge scores the arguments without being told who made them. Code, not the judge, combines the answers into the final number."),
+    part("Up or down", "The up or down forecast is a separate model that asks whether the price itself will be higher in 3 months. A stock can go up and still lose to the S&P 500. In testing, this forecast was no better than always saying “up”."),
     part("The verdict", "55% or more is good, 45% or less is bad, and anything between is neutral. Most stocks are neutral because nobody can predict 3 months ahead with much confidence."),
     part("What to be careful about",
       "Quant did not beat simple guessing in testing. Its scores are for learning, not for choosing investments.",

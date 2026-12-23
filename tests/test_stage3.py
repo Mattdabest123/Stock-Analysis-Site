@@ -35,7 +35,7 @@ def test_answer_is_the_next_63_days():
 def test_training_never_sees_answers_from_the_test_year(monkeypatch):
     examples, seen = make_examples(2), []
     real_train = quant.train
-    monkeypatch.setattr(quant, "train", lambda rows: seen.append(rows["day"].max()) or real_train(rows))
+    monkeypatch.setattr(quant, "train", lambda rows, target: seen.append(rows["day"].max()) or real_train(rows, target))
     tested = quant.walk_forward(examples, 0)
     first_days = examples.groupby(examples["date"].dt.year)["day"].min()
     for last_training_day, year in zip(seen, sorted(tested["date"].dt.year.unique()), strict=True):
@@ -63,6 +63,20 @@ def test_explanation_adds_up_to_the_probability():
     log_odds = model["intercept"] + sum(result["pushes"].values())
     assert result["probability"] == pytest.approx(1 / (1 + np.exp(-log_odds)))
     assert quant.explain(model, {**signals, "volatility": float("nan")}) is None
+
+
+def test_direction_uses_the_stock_alone():
+    stock, spy = make_prices(1), make_prices(2)
+    row = quant.examples_for(stock, spy).iloc[500]
+    assert row["own_return"] == pytest.approx(stock["close"].iloc[563] / stock["close"].iloc[500] - 1)
+
+
+def test_direction_model_finds_a_planted_pattern():
+    examples = make_examples(3)
+    examples["own_return"] = examples["return_1m"]
+    tested = quant.walk_forward(examples, 0, "own_return")
+    assert quant.score_direction(tested)["auc"] > 0.95
+    assert [quant.direction(p) for p in (0.55, 0.5, 0.45)] == ["up", "unclear", "down"]
 
 
 @pytest.mark.parametrize("p, expected", [(0.55, "good"), (0.549, "neutral"),
