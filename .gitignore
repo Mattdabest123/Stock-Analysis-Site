@@ -1,0 +1,13 @@
+# Secrets: never commit these
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Downloaded data (anyone can recreate it with the download command)
+data/
+
+.DS_Store

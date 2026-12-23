@@ -1,0 +1,113 @@
+# One ticker per line. Lines starting with # are ignored.
+# WARNING: these are companies that still trade today. Companies that failed or were
+# bought are missing, so any backtest on this list looks better than real life would.
+
+# Technology
+AAPL
+MSFT
+NVDA
+ORCL
+CSCO
+INTC
+AMD
+QCOM
+TXN
+IBM
+ADBE
+CRM
+MU
+AMAT
+
+# Communication
+GOOGL
+META
+NFLX
+DIS
+CMCSA
+VZ
+T
+
+# Consumer discretionary
+AMZN
+TSLA
+HD
+LOW
+MCD
+SBUX
+NKE
+TGT
+F
+GM
+BKNG
+GME
+
+# Consumer staples
+WMT
+COST
+PG
+KO
+PEP
+PM
+# MO is left out: its 2008 spin-off of PM looks like a 70% one-day loss, which it wasn't.
+CL
+KHC
+
+# Health care
+JNJ
+UNH
+LLY
+PFE
+MRK
+ABBV
+BMY
+AMGN
+GILD
+MDT
+CVS
+
+# Financials
+JPM
+BAC
+WFC
+C
+GS
+MS
+BLK
+AXP
+V
+MA
+BRK-B
+
+# Industrials
+BA
+CAT
+DE
+GE
+HON
+LMT
+MMM
+UNP
+UPS
+FDX
+
+# Energy
+XOM
+CVX
+COP
+SLB
+OXY
+
+# Utilities
+NEE
+DUK
+SO
+
+# Real estate
+AMT
+SPG
+PLD
+
+# Materials
+LIN
+FCX
+NEM

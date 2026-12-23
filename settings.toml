@@ -1,0 +1,25 @@
+# Settings you can change without touching the code. No secrets here: those go in .env.
+
+[database]
+# SQLite is a single file. To move to PostgreSQL later, change this to something like
+# "postgresql+psycopg://user:password@localhost/stocks"
+url = "sqlite:///data/stocks.db"
+
+[prices]
+# "yfinance" = no key needed, unofficial, personal use only. Fine for testing.
+# "tiingo"   = needs TIINGO_API_KEY in .env. Free plan: 50 requests per hour.
+provider = "yfinance"
+start_date = "2005-01-01"
+benchmark = "SPY"
+stock_list = "stocks.txt"
+
+[checks]
+# A one-day move this big is "impossible": the data is rejected.
+# 3.0 means the price tripled, or fell to a third, in one day.
+impossible_jump_ratio = 3.0
+# A one-day move this big is saved, but shown to you as a warning. 0.40 = 40%.
+suspicious_jump = 0.40
+# More missing days in a row than this and the data is rejected.
+max_gap_days = 5
+# Newest price may be at most this many trading days behind SPY.
+max_days_behind = 5
