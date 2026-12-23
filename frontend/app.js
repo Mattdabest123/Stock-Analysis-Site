@@ -1,7 +1,7 @@
 // Shows the right page for the address after the #, such as #/stock/AAPL.
 
 import { drawChart } from "./chart.js";
-import { debatePanel } from "./debate.js";
+import { debatePanel, NAMES } from "./debate.js";
 import { chance, el, getJson, niceDate, percent, toggleWatch, watchlist } from "./helpers.js";
 
 const main = document.querySelector("#main");
@@ -174,23 +174,25 @@ function chartPanel(ticker) {
 }
 
 // The short version: one signal and one paragraph.
-function signalPanel(debate, limits) {
+function signalPanel(debate, limits, record, old) {
   const { signal, probability, result } = debate;
   return el("div", { class: "panel answer" },
     el("div", { class: "signal-row" },
       el("div", { class: `signal ${signal.buy ? "buy" : "dont"}` }, signal.buy ? "✓ Buy" : "✕ Don't buy"),
       el("b", {}, signal.strength[0].toUpperCase() + signal.strength.slice(1))),
-    el("p", {}, `${chance(probability)} chance of beating the S&P 500 over the next 3 months. The site says buy at ${Math.round(limits.good * 100)}% or more.`),
+    old ? el("p", { class: "notice" }, `This is from ${niceDate(debate.as_of)}. Newer prices have arrived since.`) : null,
+    el("p", {}, `${chance(probability)} chance of beating the S&P 500 over the ${old ? "following" : "next"} 3 months. The site says buy at ${Math.round(limits.good * 100)}% or more.`),
     el("p", {}, result.summary || result.judge.why || "No summary is available. The full debate is below."),
     result.strong_disagreement ? el("p", { class: "notice" }, "The bots strongly disagree.") : null,
-    el("p", { class: "soft small" }, "This is a learning project's score, not financial advice. These signals have no track record yet."));
+    el("p", { class: "soft small" }, `This is a learning project's score, not financial advice. ${record.accuracy == null ? "These signals have no track record yet."
+      : `Past verdicts were right ${chance(record.accuracy)} of the time.`}`));
 }
 
-function verdictPanel(quant, debate, limits) {
+function verdictPanel(quant, debate, limits, record, old) {
   const final = debate?.status === "done" ? debate : null;
   const answer = quant;
   const labels = [[0, "0%"], [limits.bad * 100], [limits.good * 100], [100, "100%"]];
-  if (final) return signalPanel(final, limits);
+  if (final) return signalPanel(final, limits, record, old);
   return el("div", { class: "panel answer" },
     el("h2", {}, "Will it beat the S&P 500?"),
     el("div", { class: "big" }, verdictLabel(answer?.verdict)),
@@ -207,7 +209,8 @@ async function stockPage(ticker) {
   const [{ name, sheet, quant, direction, failed }, state] = await Promise.all([
     getJson(`${address}/facts`), getJson(`${address}/debate`)]);
   ticker = sheet.ticker;
-  if (state.debate?.as_of !== sheet.as_of) state.debate = null; // an older debate used older facts
+  const isOld = (debate) => debate.as_of < sheet.as_of; // it used older prices than we have now
+  if (state.debate && isOld(state.debate) && state.debate.status !== "done") state.debate = null;
   const watch = el("button", { type: "button", onclick: () => label(toggleWatch(ticker)) });
   const label = (on) => {
     watch.textContent = on ? "★ On watchlist" : "☆ Add to watchlist";
@@ -219,7 +222,7 @@ async function stockPage(ticker) {
   const verdictBox = el("div");
   const factsBox = el("div");
   function update(debate) {
-    verdictBox.replaceChildren(verdictPanel(quant, debate, limits));
+    verdictBox.replaceChildren(verdictPanel(quant, debate, limits, state.track_record, debate && isOld(debate)));
     factsBox.replaceChildren(factSheet({ ...sheet, facts: debate?.facts ?? sheet.facts }, failed));
   }
   update(state.debate);
@@ -231,7 +234,7 @@ async function stockPage(ticker) {
       watch),
     el("div", { class: "columns" }, verdictBox, directionPanel(direction)),
     chartPanel(ticker),
-    debatePanel(ticker, state, { limits, onCite: highlightFact, onChange: update }),
+    debatePanel(ticker, state, { limits, isOld, onCite: highlightFact, onChange: update }),
     el("section", { class: "columns" }, quantPanel(quant), factsBox),
   ];
 }
@@ -253,20 +256,58 @@ async function watchlistPage() {
 
 // --- Leaderboard ---
 
+const HELPS = {
+  waiting: "It is too early to say whether the debate helps.",
+  yes: "The debate helps: its verdicts were closer to the truth than the simple average.",
+  no: "The debate makes answers worse than a simple average. It is entertaining but not useful.",
+  unclear: "The debate has not beaten a simple average of the bots. So far it is entertaining but not useful.",
+};
+
+function scoreTable(rows) {
+  const head = ["Who", "Graded", "Brier score", "Accuracy"];
+  return el("div", { class: "table-wrap" }, el("table", { class: "plain" },
+    el("thead", {}, el("tr", {}, head.map((h, i) => el("th", { class: i ? "num" : null }, h)))),
+    el("tbody", {}, rows.map(([name, s]) => el("tr", {}, el("td", {}, name),
+      el("td", { class: "num" }, String(s.graded)),
+      s.brier == null ? el("td", { class: "soft num", colspan: "2" }, "Not enough data yet")
+        : [el("td", { class: "num" }, s.brier.toFixed(4)), el("td", { class: "num" }, chance(s.accuracy))])))));
+}
+
 async function leaderboardPage() {
-  const { graded, needed, saved, backtest: t, direction_backtest: d } = await getJson("/api/leaderboard");
-  const entries = [["quant", "Quant alone"], ["average", "Average of the bots before the debate"],
-    ["verdict", "Final verdict after the debate"], ["usual", "Always guessing the more common outcome"],
-    ["value", "Value bot"], ["news", "News bot"], ["risk", "Risk bot"]];
+  const board = await getJson("/api/leaderboard");
+  const { scores, signals, forecasts, needed, backtest: t, direction_backtest: d } = board;
+  const waiting = board.debates_waiting;
+  const run = board.last_run;
   const page = [
     el("h1", {}, "Leaderboard"),
     el("section", { class: "panel" },
-      el("h2", {}, "Real predictions"),
-      el("p", {}, `Each prediction is graded 63 trading days after it is made. Scores appear once a bot has ${needed} graded predictions. ${saved ? `${saved} predictions are saved and waiting for their grade.` : "The first ones are saved when you run a debate."}`),
+      el("h2", {}, "Real debates"),
+      el("p", {}, el("b", {}, HELPS[board.debate_helps])),
+      el("p", {}, `Each prediction is graded 63 trading days after it is made, and scores appear after ${needed} graded debates. `,
+        waiting ? `${waiting} ${waiting === 1 ? "debate is" : "debates are"} waiting for a grade. The next grade is due around ${niceDate(board.next_grade)}.` : "Run a debate to add one."),
+      board.best_track_record ? el("p", {}, "Best track record: ", el("b", {}, `${NAMES[board.best_track_record]}.`)) : null,
+      scoreTable([["Quant alone", scores.quant], ["Average of the bots before the debate", scores.average],
+        ["Final verdict after the debate", scores.verdict], ["Always guessing the more common outcome", scores.usual],
+        ["Value bot", scores.value], ["News bot", scores.news], ["Risk bot", scores.risk]]),
+      el("p", { class: "soft small" }, "A lower Brier score is better. Always saying 50% scores 0.2500. “Always guessing” is a tough rival, because it uses the real rate that nobody knew in advance.")),
+    el("section", { class: "panel" },
+      el("h2", {}, "Were the buy signals right?"),
       el("div", { class: "table-wrap" }, el("table", { class: "plain" },
-        el("thead", {}, el("tr", {}, el("th", {}, "Who"), el("th", { class: "num" }, "Graded"), el("th", {}, "Brier score and accuracy"))),
-        el("tbody", {}, entries.map(([key, name]) => el("tr", {}, el("td", {}, name),
-          el("td", { class: "num" }, String(graded[key] ?? 0)), el("td", { class: "soft" }, "Not enough data yet"))))))),
+        el("thead", {}, el("tr", {}, ["Signal", "Graded", "Beat the S&P 500", "Average vs S&P 500"].map((h, i) => el("th", { class: i ? "num" : null }, h)))),
+        el("tbody", {}, [["Buy", signals.buy], ["Don't buy", signals.dont]].map(([name, s]) => el("tr", {}, el("td", {}, name),
+          el("td", { class: "num" }, String(s.graded)),
+          s.beat_rate == null ? el("td", { class: "soft num", colspan: "2" }, "Not enough data yet")
+            : [el("td", { class: "num" }, chance(s.beat_rate)),
+              el("td", { class: "num" }, `${percent(s.average_excess)} (middle ${percent(s.middle_excess)})`)])))))),
+    el("section", { class: "panel" },
+      el("h2", {}, "Weekly forecasts for every stock"),
+      el("p", {}, "About once a week the site saves the free Quant and up/down forecasts for every stock, without a debate. "
+        + (forecasts.quant.started ? `The first ones are from ${niceDate(forecasts.quant.started)}.` : "None are saved yet.")),
+      scoreTable([["Quant: will it beat the S&P 500?", forecasts.quant.model], ["Always guessing the more common outcome", forecasts.quant.usual],
+        ["Up or down: will the price rise?", forecasts.direction.model], ["Always guessing the more common outcome", forecasts.direction.usual]]),
+      forecasts.quant.model.graded ? el("p", { class: "soft small" }, `Made on ${forecasts.quant.model.dates} different ${forecasts.quant.model.dates === 1 ? "day" : "days"}. Stocks move together, so forecasts from one day count as little more than one test.`) : null,
+      el("p", { class: "soft small" }, run ? `Prices and grades last checked ${new Date(run.finished_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}${run.ok ? "." : ", with problems. The site will try again within about an hour."}`
+        : "Prices and grades have not been checked yet.")),
   ];
   if (!t) return page;
   const wins = t.accuracy > t.always_no_accuracy;
@@ -320,7 +361,8 @@ async function howPage() {
       "Quant did not beat simple guessing in testing. Its scores are for learning, not for choosing investments.",
       "The stock list only has companies that still trade today. Companies that failed are missing, which makes the past look better than it was.",
       "Returns leave out dividends, for both the stocks and SPY.",
-      "AI debates often do no better than one good AI answer. This site will measure whether its debate helps, and say so if it doesn't."),
+      "AI debates often do no better than one good AI answer. The leaderboard measures whether this site's debate helps, and says so if it doesn't."),
+    part("Grading", "Every prediction is saved with its date and price, and never edited. After 63 trading days, code compares the stock with the S&P 500 and grades it. After 50 grades, a bot with a better record gets a little more say in the final number."),
   ];
 }
 

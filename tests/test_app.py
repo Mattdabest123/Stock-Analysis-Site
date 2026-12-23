@@ -92,4 +92,6 @@ def test_finished_debate_replaces_quant_on_the_home_page(client):
 
 
 def test_leaderboard_starts_empty(client):
-    assert client.get("/api/leaderboard").json()["graded"] == {}
+    board = client.get("/api/leaderboard").json()
+    assert all(s["graded"] == 0 and s["brier"] is None for s in board["scores"].values())
+    assert board["debate_helps"] == "waiting" and board["best_track_record"] is None

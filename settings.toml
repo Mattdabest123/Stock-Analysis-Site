@@ -74,6 +74,11 @@ strong_disagreement = 0.20
 grades_for_weight = 50   # graded predictions needed before a track record counts
 max_price_age_days = 5   # refuse to debate with older prices than this
 
+[daily]
+# While the site runs, it updates prices and grades predictions by itself after the close.
+enabled = true
+forecast_every_days = 5  # save a free forecast for every stock this often (trading days)
+
 [direction]
 # A separate forecast: will the price itself be higher in 63 trading days?
 up = 0.55

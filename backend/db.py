@@ -2,9 +2,6 @@
 
 We describe tables with SQLAlchemy instead of writing SQL by hand, so the same
 code works with SQLite now and PostgreSQL later.
-
-Only `prices` is used in stage 1. The other tables are a first draft: we fill
-them in later stages and may adjust them then.
 """
 
 from datetime import datetime, timezone
@@ -103,8 +100,10 @@ predictions = Table(
     Column("id", Integer, primary_key=True),
     Column("ticker", String(12), nullable=False),
     Column("made_on", Date, nullable=False),
-    Column("predictor", String(20), nullable=False),  # quant, value, news, risk, average, verdict
-    Column("stage", String(10), nullable=False),      # "before" or "after" the debate
+    # quant, value, news, risk, average or verdict. "direction" predicts a higher price instead.
+    Column("predictor", String(20), nullable=False),
+    # "before" or "after" the debate, or "alone" for forecasts made without one
+    Column("stage", String(10), nullable=False),
     Column("probability", Float, nullable=False),
     Column("price", Float, nullable=False),
     Column("benchmark_price", Float, nullable=False),
@@ -122,6 +121,15 @@ results = Table(
     Column("stock_return", Float, nullable=False),
     Column("benchmark_return", Float, nullable=False),
     Column("beat_benchmark", Boolean, nullable=False),
+)
+
+job_runs = Table(
+    "job_runs", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("started_at", DateTime(timezone=True), nullable=False, default=now_utc),
+    Column("finished_at", DateTime(timezone=True)),
+    Column("ok", Boolean, nullable=False, default=False),
+    Column("summary", String(2000)),
 )
 
 

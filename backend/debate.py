@@ -527,7 +527,7 @@ def start(engine, ticker: str) -> Debate | None:
         if (datetime.now(NEW_YORK).date() - as_of).days > SETTINGS["debate"]["max_price_age_days"]:
             raise ai.AIError(f"Prices are from {as_of}. Run python -m backend.download first.")
         if not ai.has_credentials():
-            raise ai.AIError("No Anthropic API key is set.")
+            raise ai.AIError("No Anthropic sign-in or API key was found.")
         for model in SETTINGS["ai"]["models"].values():
             ai.cost(model, 0, 0)  # raises if a model has no price
         left = SETTINGS["ai"]["daily_limit_usd"] - ai.spent_today(engine)

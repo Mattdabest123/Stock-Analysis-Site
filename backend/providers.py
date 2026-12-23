@@ -75,17 +75,20 @@ def _from_yfinance(ticker: str, start: str) -> pd.DataFrame:
 
 
 def drop_unfinished_day(frame: pd.DataFrame, now: datetime | None = None) -> pd.DataFrame:
-    """Remove today's row if its closing price isn't final yet.
+    """Remove the newest row if its closing price isn't final yet.
 
-    That means before 6 pm New York time, or later if the provider has listed
-    today but left the price empty (Yahoo does this). An empty price on any
-    older day is kept, so that the data checks can reject it.
+    That means today's row before 6 pm New York time, or a newest row whose price is
+    still empty. Yahoo sometimes lists a day hours before it fills in the price, even
+    past midnight. An empty price with later days after it is kept, so that the data
+    checks can reject it.
     """
     now = now or datetime.now(NEW_YORK)
     is_today = frame.index == pd.Timestamp(now.date())
     if now.time() < time(18, 0):
-        return frame[~is_today]
-    return frame[~(is_today & frame["close"].isna())]
+        frame = frame[~is_today]
+    if len(frame) and pd.isna(frame["close"].iloc[-1]):
+        frame = frame.iloc[:-1]
+    return frame
 
 
 PROVIDERS = {"tiingo": _from_tiingo, "yfinance": _from_yfinance}

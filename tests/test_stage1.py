@@ -119,6 +119,18 @@ def test_tiingo_limit_is_recognised(monkeypatch):
         providers._from_tiingo("TEST", "2024-01-01")
 
 
+def test_newest_price_can_still_be_empty_after_midnight():
+    days = pd.DatetimeIndex(["2024-12-16", "2024-12-17", "2024-12-18"], name="date")
+    after_midnight = datetime(2024, 12, 19, 0, 30, tzinfo=providers.NEW_YORK)
+
+    def kept(closes):
+        frame = pd.DataFrame({"close": closes, "volume": 1.0, "split": 1.0}, index=days)
+        return len(providers.drop_unfinished_day(frame, after_midnight))
+
+    assert kept([1.0, 2.0, None]) == 2
+    assert kept([1.0, None, 3.0]) == 3  # a hole in the middle stays, so the checks reject it
+
+
 # --- database ---
 
 def test_save_and_load_gives_the_same_prices(engine):

@@ -27,6 +27,7 @@ python -m backend.factsheet AAPL       # build one stock's fact sheet
 python -m backend.quant                # test and train the Quant model
 python -m uvicorn backend.app:app      # run the site at http://127.0.0.1:8000
 python -m backend.debate AAPL          # run a debate in the terminal. This costs money
+python -m backend.daily                # update prices and grade predictions now
 ```
 
 To use Tiingo, set `provider = "tiingo"` in `settings.toml`. Its free plan allows 50
@@ -35,14 +36,25 @@ run skips the stocks that are already done.
 
 ## Debates
 
-A debate makes at least 14 AI calls and needs `ANTHROPIC_API_KEY` in `.env`. Restart the site
-after changing `.env`. Run the download first, so that prices and news are up to date.
+A debate makes at least 14 AI calls and needs `ant auth login` (or `ANTHROPIC_API_KEY` in
+`.env`). The `ant` tool: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart.
+Restart the site after changing `.env`. Run the download first, so that prices and news are up to date.
 
 In `settings.toml` you can choose each bot's model and the daily spending limit. The limit is
 checked before every call, using the most that call could cost, and assumes the prices in
 `[ai.prices]` are right. Set a limit in the Anthropic Console too, as a second safety net.
 
 If you change any text in `backend/prompts.py`, also change `PROMPT_VERSION` there.
+
+## Daily job and grading
+
+While the site runs, it updates prices by itself after 6 pm New York time, saves a free
+forecast for every stock about once a week, and grades predictions that are 63 trading days
+old. If the site was off, it catches up when it starts. It never starts a debate, so it costs
+nothing. Turn it off with `enabled = false` under `[daily]` in `settings.toml`.
+
+Scores appear after 50 graded predictions. Predictions made close together overlap, so 50 of
+them count for less than 50 independent tests.
 
 ## Files
 
@@ -65,6 +77,8 @@ If you change any text in `backend/prompts.py`, also change `PROMPT_VERSION` the
 | `backend/factcheck.py` | Checks the bots' claims against the facts |
 | `backend/prompts.py` | Everything the bots are told |
 | `backend/debate.py` | The three rounds, the judge and the final number |
+| `backend/grading.py` | Grades old predictions and adds up the scores |
+| `backend/daily.py` | The daily job |
 | `backend/app.py` | The web server |
 | `models/` | The trained models and their test results |
 | `frontend/` | The web pages |

@@ -1,8 +1,8 @@
 // Shows a debate as a conversation, and keeps it up to date while it runs.
 
-import { chance, el, getJson } from "./helpers.js";
+import { chance, el, getJson, niceDate } from "./helpers.js";
 
-const NAMES = {
+export const NAMES = {
   quant: "Quant bot", value: "Value bot", news: "News bot", risk: "Risk bot", skeptic: "Skeptic bot",
 };
 const BOTS = ["quant", "value", "news", "risk"];
@@ -12,7 +12,7 @@ const ROUNDS = {
   3: ["Round 3: final answers", "Each bot replies to its critics. It may move by at most 10 points, for a stated reason."],
 };
 
-export function debatePanel(ticker, state, { limits, onCite, onChange }) {
+export function debatePanel(ticker, state, { limits, isOld, onCite, onChange }) {
   const box = el("section", { class: "panel" });
   const address = `/api/stocks/${ticker}/debate`;
 
@@ -73,8 +73,9 @@ export function debatePanel(ticker, state, { limits, onCite, onChange }) {
           el("p", { class: "winner" }, NAMES[judge.best_argument]),
           el("p", {}, judge.why || "The judge's explanation was removed because it used a number that wasn't in the debate.")),
         el("div", {}, el("p", { class: "soft small" }, "Best track record"),
-          el("p", { class: "winner" }, "Not enough data yet"),
-          el("p", { class: "soft" }, "This needs real results, which take about 3 months to arrive."))),
+          el("p", { class: "winner" }, NAMES[state.track_record.best] ?? "Not enough data yet"),
+          el("p", { class: "soft" }, state.track_record.best ? "The lowest average error on real, graded predictions."
+            : "This needs 50 graded debates, and each grade takes about 3 months."))),
       el("table", { class: "moves" },
         el("thead", {}, el("tr", {}, ["Score out of 5", "Evidence", "Logic", "Answers"].map((t) => el("th", {}, t)))),
         el("tbody", {}, BOTS.map((bot) => el("tr", {}, el("th", { scope: "row" }, NAMES[bot]),
@@ -91,14 +92,15 @@ export function debatePanel(ticker, state, { limits, onCite, onChange }) {
   function startArea(problem) {
     const { ready, typical_cost: typical, spent_today: spent, daily_limit: limit } = state;
     const button = el("button", { type: "button", class: "main-button", disabled: !ready, onclick: begin },
-      state.debate?.status === "failed" ? "Try again" : "Start the debate");
+      state.debate?.status === "failed" ? "Try again" : state.debate ? "Run a new debate" : "Start the debate");
     return [
       problem ? el("p", { class: "notice", role: "alert" }, problem) : null,
-      el("p", {}, "Four bots will argue about this stock, a skeptic will attack their reasoning, and a judge will score them. It takes a few minutes."),
+      el("p", {}, state.debate?.status === "done" ? `This debate used prices from ${niceDate(state.debate.as_of)}. You can run a new one with the latest prices.`
+        : "Four bots will argue about this stock, a skeptic will attack their reasoning, and a judge will score them. It takes a few minutes."),
       button,
       el("p", { class: "soft small" }, ready
         ? `This uses your Anthropic account. ${typical ? `Debates have cost ${money(typical)} on average.` : "The cost will be shown when it finishes."} Today: ${money(spent)} of your ${money(limit)} limit.`
-        : "Add your Anthropic API key first, then restart the site. The README explains how."),
+        : "Sign in to Anthropic or add an API key first, then restart the site. The README explains how."),
     ];
   }
 
@@ -113,6 +115,7 @@ export function debatePanel(ticker, state, { limits, onCite, onChange }) {
     if (debate?.status === "done") {
       parts.push(el("p", {}, `Best argument: ${NAMES[debate.result.judge.best_argument]}. The short version is at the top of the page.`));
       full.push(moves(debate.result), judgement(debate.result));
+      if (isOld(debate)) parts.push(startArea(problem));
     }
     for (const [round, [title, about]] of Object.entries(ROUNDS)) {
       const said = messages.filter((m) => m.round === Number(round));

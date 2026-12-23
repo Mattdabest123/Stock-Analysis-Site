@@ -18,11 +18,10 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 
-from backend import ai, db, debate, factsheet, quant
+from backend import ai, daily, db, debate, factsheet, grading, quant
 from backend.config import ROOT, SETTINGS, read_stock_names
 from backend.signals import SIGNALS, compute_signals, shared_days
 
-GRADES_NEEDED = 50
 REUSE_SECONDS = 15 * 60  # how long to keep a fact sheet that had a failed download
 
 log = logging.getLogger("uvicorn.error")
@@ -32,7 +31,10 @@ engine = db.connect()
 @asynccontextmanager
 async def on_start(app):
     debate.close_interrupted(engine)
+    stop = daily.start_in_background(engine) if SETTINGS["daily"]["enabled"] else None
     yield
+    if stop:
+        stop.set()
 
 
 app = FastAPI(title="Stock debate", lifespan=on_start)
@@ -171,7 +173,9 @@ def _debate_state(ticker: str) -> dict:
         each = (select(func.sum(db.ai_calls.c.cost_usd).label("cost")).join(db.debates)
                 .where(db.debates.c.status == "done").group_by(db.debates.c.id).subquery())
         typical = connection.execute(select(func.avg(each.c.cost))).scalar()
-    return {"debate": d, "ready": ai.has_credentials(), "typical_cost": typical,
+    scores = grading.leaderboard(engine)
+    return {"debate": d, "track_record": {"best": scores["best_track_record"], **scores["scores"]["verdict"]},
+            "ready": ai.has_credentials(), "typical_cost": typical,
             "spent_today": ai.spent_today(engine), "daily_limit": SETTINGS["ai"]["daily_limit_usd"]}
 
 
@@ -201,15 +205,10 @@ def start_debate(ticker: str, x_from_site: str | None = Header(default=None)):
 
 @app.get("/api/leaderboard")
 def leaderboard():
-    with engine.connect() as connection:
-        saved = connection.execute(select(func.count()).select_from(db.predictions)).scalar()
-        rows = connection.execute(select(db.predictions.c.predictor, func.count())
-                                  .join(db.results).group_by(db.predictions.c.predictor)).all()
     test = json.loads(quant.BACKTEST_FILE.read_text()) if quant.BACKTEST_FILE.exists() else None
     way = (json.loads(quant.DIRECTION_BACKTEST_FILE.read_text())
            if quant.DIRECTION_BACKTEST_FILE.exists() else None)
-    return {"graded": {predictor: count for predictor, count in rows}, "needed": GRADES_NEEDED,
-            "saved": saved, "backtest": test, "direction_backtest": way}
+    return {**grading.leaderboard(engine), "last_run": daily.last_run(engine), "backtest": test, "direction_backtest": way}
 
 
 app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True))
