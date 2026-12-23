@@ -31,15 +31,19 @@ prices = Table(
     Column("date", Date, primary_key=True),
     Column("close", Float, nullable=False),   # adjusted for splits, NOT for dividends
     Column("volume", Float, nullable=False),  # adjusted for splits
+    # 1 on normal days, 4 on the day of a 4-for-1 split
+    Column("split", Float, nullable=False, default=1.0, server_default="1"),
     Column("source", String(20), nullable=False),
 )
 
+# Numbers exactly as companies reported them. Ratios are calculated when needed.
 fundamentals = Table(
     "fundamentals", metadata,
     Column("id", Integer, primary_key=True),
     Column("ticker", String(12), nullable=False, index=True),
-    Column("metric", String(50), nullable=False),
+    Column("tag", String(100), nullable=False),  # the SEC's name for the number
     Column("value", Float, nullable=False),
+    Column("period_start", Date),  # empty for a snapshot such as debt
     Column("period_end", Date, nullable=False),
     Column("filed_date", Date, nullable=False),  # when the public could first see it
     Column("filing_id", String(30), nullable=False),
@@ -135,8 +139,9 @@ def save_prices(engine, ticker: str, frame: pd.DataFrame, source: str) -> None:
     """
     rows = [
         {"ticker": ticker, "date": day.date(), "close": float(close),
-         "volume": float(volume), "source": source}
-        for day, close, volume in zip(frame.index, frame["close"], frame["volume"])
+         "volume": float(volume), "split": float(split), "source": source}
+        for day, close, volume, split in zip(frame.index, frame["close"],
+                                             frame["volume"], frame["split"])
     ]
     if not rows:
         raise ValueError(f"No prices to save for {ticker}")
@@ -146,12 +151,12 @@ def save_prices(engine, ticker: str, frame: pd.DataFrame, source: str) -> None:
 
 
 def load_prices(engine, ticker: str) -> pd.DataFrame:
-    """Return a table of close and volume, with the date as the index."""
-    query = (select(prices.c.date, prices.c.close, prices.c.volume)
+    """Return a table of close, volume and split, with the date as the index."""
+    query = (select(prices.c.date, prices.c.close, prices.c.volume, prices.c.split)
              .where(prices.c.ticker == ticker).order_by(prices.c.date))
     with engine.connect() as connection:
         rows = connection.execute(query).all()
-    frame = pd.DataFrame(rows, columns=["date", "close", "volume"])
+    frame = pd.DataFrame(rows, columns=["date", "close", "volume", "split"])
     frame["date"] = pd.to_datetime(frame["date"])
     return frame.set_index("date")
 

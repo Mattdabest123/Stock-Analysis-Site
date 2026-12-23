@@ -22,8 +22,15 @@ def secret(name: str) -> str:
     return value
 
 
+def read_stock_names() -> dict[str, str]:
+    """Return {ticker: name} from the stock list file, in order."""
+    names = {}
+    for line in (ROOT / SETTINGS["prices"]["stock_list"]).read_text().splitlines():
+        ticker, _, name = line.split("#")[0].strip().partition(" ")
+        if ticker:
+            names.setdefault(ticker.upper(), name.strip() or ticker.upper())
+    return names
+
+
 def read_stock_list() -> list[str]:
-    """Return the tickers in the stock list file, in order, without repeats."""
-    lines = (ROOT / SETTINGS["prices"]["stock_list"]).read_text().splitlines()
-    tickers = [line.split("#")[0].strip().upper() for line in lines]
-    return list(dict.fromkeys(t for t in tickers if t))
+    return list(read_stock_names())

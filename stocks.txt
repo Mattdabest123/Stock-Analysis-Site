@@ -1,113 +1,113 @@
-# One ticker per line. Lines starting with # are ignored.
+# One stock per line: ticker, then name. Lines starting with # are ignored.
 # WARNING: these are companies that still trade today. Companies that failed or were
 # bought are missing, so any backtest on this list looks better than real life would.
 
 # Technology
-AAPL
-MSFT
-NVDA
-ORCL
-CSCO
-INTC
-AMD
-QCOM
-TXN
-IBM
-ADBE
-CRM
-MU
-AMAT
+AAPL   Apple
+MSFT   Microsoft
+NVDA   NVIDIA
+ORCL   Oracle
+CSCO   Cisco
+INTC   Intel
+AMD    AMD
+QCOM   Qualcomm
+TXN    Texas Instruments
+IBM    IBM
+ADBE   Adobe
+CRM    Salesforce
+MU     Micron
+AMAT   Applied Materials
 
 # Communication
-GOOGL
-META
-NFLX
-DIS
-CMCSA
-VZ
-T
+GOOGL  Alphabet (Google)
+META   Meta (Facebook)
+NFLX   Netflix
+DIS    Disney
+CMCSA  Comcast
+VZ     Verizon
+T      AT&T
 
 # Consumer discretionary
-AMZN
-TSLA
-HD
-LOW
-MCD
-SBUX
-NKE
-TGT
-F
-GM
-BKNG
-GME
+AMZN   Amazon
+TSLA   Tesla
+HD     Home Depot
+LOW    Lowe's
+MCD    McDonald's
+SBUX   Starbucks
+NKE    Nike
+TGT    Target
+F      Ford
+GM     General Motors
+BKNG   Booking Holdings
+GME    GameStop
 
 # Consumer staples
-WMT
-COST
-PG
-KO
-PEP
-PM
+WMT    Walmart
+COST   Costco
+PG     Procter & Gamble
+KO     Coca-Cola
+PEP    PepsiCo
+PM     Philip Morris
 # MO is left out: its 2008 spin-off of PM looks like a 70% one-day loss, which it wasn't.
-CL
-KHC
+CL     Colgate-Palmolive
+KHC    Kraft Heinz
 
 # Health care
-JNJ
-UNH
-LLY
-PFE
-MRK
-ABBV
-BMY
-AMGN
-GILD
-MDT
-CVS
+JNJ    Johnson & Johnson
+UNH    UnitedHealth
+LLY    Eli Lilly
+PFE    Pfizer
+MRK    Merck
+ABBV   AbbVie
+BMY    Bristol Myers Squibb
+AMGN   Amgen
+GILD   Gilead
+MDT    Medtronic
+CVS    CVS Health
 
 # Financials
-JPM
-BAC
-WFC
-C
-GS
-MS
-BLK
-AXP
-V
-MA
-BRK-B
+JPM    JPMorgan Chase
+BAC    Bank of America
+WFC    Wells Fargo
+C      Citigroup
+GS     Goldman Sachs
+MS     Morgan Stanley
+BLK    BlackRock
+AXP    American Express
+V      Visa
+MA     Mastercard
+BRK-B  Berkshire Hathaway
 
 # Industrials
-BA
-CAT
-DE
-GE
-HON
-LMT
-MMM
-UNP
-UPS
-FDX
+BA     Boeing
+CAT    Caterpillar
+DE     Deere
+GE     GE Aerospace
+HON    Honeywell
+LMT    Lockheed Martin
+MMM    3M
+UNP    Union Pacific
+UPS    UPS
+FDX    FedEx
 
 # Energy
-XOM
-CVX
-COP
-SLB
-OXY
+XOM    Exxon Mobil
+CVX    Chevron
+COP    ConocoPhillips
+SLB    SLB
+OXY    Occidental Petroleum
 
 # Utilities
-NEE
-DUK
-SO
+NEE    NextEra Energy
+DUK    Duke Energy
+SO     Southern Company
 
 # Real estate
-AMT
-SPG
-PLD
+AMT    American Tower
+SPG    Simon Property
+PLD    Prologis
 
 # Materials
-LIN
-FCX
-NEM
+LIN    Linde
+FCX    Freeport-McMoRan
+NEM    Newmont

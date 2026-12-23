@@ -3,8 +3,8 @@
 To add another provider, write one function that returns the same table and
 add it to PROVIDERS at the bottom.
 
-Every provider returns: index = date, columns = close and volume, both adjusted
-for splits but not for dividends.
+Every provider returns: index = date, columns = close, volume and split. Close and
+volume are adjusted for splits but not for dividends. Split is 1 on normal days.
 """
 
 from datetime import datetime, time
@@ -33,7 +33,8 @@ def adjust_for_splits(raw: pd.DataFrame) -> pd.DataFrame:
     # the split day itself isn't adjusted (it already trades at the new price).
     later_splits = raw["split"][::-1].cumprod()[::-1].shift(-1, fill_value=1.0)
     return pd.DataFrame({"close": raw["close"] / later_splits,
-                         "volume": raw["volume"] * later_splits})
+                         "volume": raw["volume"] * later_splits,
+                         "split": raw["split"].astype(float)})
 
 
 def _from_tiingo(ticker: str, start: str) -> pd.DataFrame:
@@ -68,6 +69,7 @@ def _from_yfinance(ticker: str, start: str) -> pd.DataFrame:
     if raw.empty:
         raise ValueError(f"yfinance has no prices for {ticker}")
     frame = raw[["Close", "Volume"]].rename(columns=str.lower)
+    frame["split"] = raw["Stock Splits"].replace(0, 1).astype(float)  # Yahoo uses 0 for "none"
     frame.index = pd.to_datetime(frame.index.date)
     return frame
 

@@ -23,3 +23,20 @@ suspicious_jump = 0.40
 max_gap_days = 5
 # Newest price may be at most this many trading days behind SPY.
 max_days_behind = 5
+
+[facts]
+# Fundamentals older than this many days are shown as "missing" instead of being used.
+max_report_age_days = 200
+news_days = 30
+max_headlines = 15
+# Keeps one busy day from filling the whole list.
+max_headlines_per_day = 3
+
+[verdict]
+# At or above "good" is good, at or below "bad" is bad, anything between is neutral.
+good = 0.55
+bad = 0.45
+
+[quant]
+first_test_year = 2014
+cost_per_trade = 0.001   # 0.1%, paid once to buy and once to sell

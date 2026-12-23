@@ -16,7 +16,8 @@ LIMITS = {"impossible_jump_ratio": 3.0, "suspicious_jump": 0.40,
 
 def make_prices(closes, start="2024-01-01"):
     index = pd.bdate_range(start, periods=len(closes), name="date")
-    return pd.DataFrame({"close": np.array(closes, dtype=float), "volume": 1000.0}, index=index)
+    return pd.DataFrame({"close": np.array(closes, dtype=float), "volume": 1000.0,
+                         "split": 1.0}, index=index)
 
 
 @pytest.fixture

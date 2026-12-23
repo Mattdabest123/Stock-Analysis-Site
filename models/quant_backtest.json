@@ -1,0 +1,22 @@
+{
+  "accuracy": 0.504,
+  "always_no_accuracy": 0.517,
+  "usual_answer_accuracy": 0.483,
+  "auc": 0.515,
+  "brier": 0.2512,
+  "average_excess": 0.0067,
+  "good_share": 0.1185,
+  "bad_share": 0.0005,
+  "good_excess": 0.052,
+  "good_excess_after_costs": 0.05,
+  "good_excess_without_gme": 0.0348,
+  "good_middle_excess": -0.0006,
+  "good_beat_rate": 0.499,
+  "bad_excess": 0.0243,
+  "accuracy_lowest": 0.496,
+  "accuracy_highest": 0.5091,
+  "stocks": 87,
+  "first_date": "2014-01-02",
+  "last_date": "2026-09-22",
+  "run_on": "2026-12-22"
+}
